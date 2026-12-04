@@ -15,7 +15,7 @@ from app.models.document_file import DocumentFile
 from app.models.expense_category import ExpenseCategory
 from app.models.processing_log import ProcessingLog
 from app.models.vendor import Vendor
-from app.schemas.document import DocumentListItem, DocumentUploadResponse
+from app.schemas.document import DocumentClassifyResponse, DocumentListItem, DocumentUploadResponse
 from app.services.ai_extraction_service import parse_amount_text
 from app.services.amount_validation_service import load_amount_warnings
 from app.services.storage_service import (
@@ -153,19 +153,46 @@ def classify_document(
     company_id: UUID,
     vendor_id: UUID | None = None,
     expense_category_id: UUID | None = None,
-) -> DocumentListItem:
+) -> DocumentClassifyResponse:
+    """Manually sets a document's vendor and/or category, and keeps the vendor's
+    documents consistent:
+
+    - Choosing a category also fills it in on this vendor's other documents that
+      still have none (e.g. invoices uploaded before the vendor was ever classified).
+      Categories already set on other documents are never overwritten.
+    - Moving an uncategorized document to a vendor gives it that vendor's category."""
     document = db.get(Document, document_id)
     if document is None or document.company_id != company_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    vendor_changed = vendor_id is not None and vendor_id != document.vendor_id
+    category_changed = expense_category_id is not None and expense_category_id != document.expense_category_id
 
     if vendor_id is not None:
         document.vendor_id = vendor_id
     if expense_category_id is not None:
         document.expense_category_id = expense_category_id
 
+    if vendor_changed and document.expense_category_id is None:
+        document.expense_category_id = get_last_category_for_vendor(db, company_id, document.vendor_id)
+
+    propagated = 0
+    if category_changed and document.vendor_id is not None:
+        propagated = (
+            db.query(Document)
+            .filter(
+                Document.company_id == company_id,
+                Document.vendor_id == document.vendor_id,
+                Document.expense_category_id.is_(None),
+                Document.id != document.id,
+            )
+            .update({Document.expense_category_id: document.expense_category_id}, synchronize_session=False)
+        )
+
     db.commit()
     db.refresh(document)
-    return _to_list_item(db, document)
+    item = _to_list_item(db, document)
+    return DocumentClassifyResponse(**item.model_dump(), category_propagated_count=propagated)
 
 
 def delete_document(db: Session, document_id: UUID, company_id: UUID) -> None:

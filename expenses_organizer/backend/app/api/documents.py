@@ -10,6 +10,7 @@ from app.schemas.document import (
     DocumentBatchExtractRequest,
     DocumentBatchExtractResponse,
     DocumentClassifyRequest,
+    DocumentClassifyResponse,
     DocumentExtractionRead,
     DocumentListItem,
     DocumentListResponse,
@@ -239,14 +240,15 @@ def delete_document_endpoint(
     delete_document(db=db, document_id=document_id, company_id=auth.company_id)
 
 
-@router.patch("/{document_id}/classify", response_model=DocumentListItem)
+@router.patch("/{document_id}/classify", response_model=DocumentClassifyResponse)
 def classify_document_endpoint(
     document_id: UUID,
     payload: DocumentClassifyRequest,
     db: Session = Depends(get_db),
     auth: AuthContext = Depends(get_auth_context),
 ):
-    """Manually assigns/corrects the vendor and/or expense category for a document."""
+    """Manually assigns/corrects the vendor and/or expense category for a document.
+    A new category is also filled in on the vendor's other uncategorized documents."""
     return classify_document(
         db=db,
         document_id=document_id,

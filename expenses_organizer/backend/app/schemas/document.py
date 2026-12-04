@@ -75,6 +75,12 @@ class DocumentListItem(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class DocumentClassifyResponse(DocumentListItem):
+    # Other documents of the same vendor that had no category and just received
+    # this one, so the frontend can tell the user how far the change reached.
+    category_propagated_count: int = 0
+
+
 class DocumentListResponse(BaseModel):
     items: list[DocumentListItem]
     total: int

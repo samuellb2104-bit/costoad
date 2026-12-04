@@ -21,6 +21,11 @@ export interface DocumentListItem {
   amount_warnings: string[];
 }
 
+export interface DocumentClassifyResponse extends DocumentListItem {
+  // Other documents of the same vendor that had no category and received this one.
+  category_propagated_count: number;
+}
+
 export interface DocumentListResponse {
   items: DocumentListItem[];
   total: number;

@@ -835,6 +835,17 @@ header {
   color: var(--text);
 }
 
+.notice-text {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--success-text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--success);
+  border-radius: var(--radius);
+}
+
 .export-button {
   margin-left: auto;
   padding: 10px 16px;

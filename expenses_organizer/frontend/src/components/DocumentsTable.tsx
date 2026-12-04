@@ -78,6 +78,8 @@ export function DocumentsTable({ refreshSignal, presetVendorId }: DocumentsTable
   const [hasLoaded, setHasLoaded] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [classifyNotice, setClassifyNotice] = useState<string | null>(null);
+  const noticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [page, setPage] = useState(0);
   const [previewingId, setPreviewingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; mimeType: string; filename: string } | null>(null);
@@ -148,6 +150,7 @@ export function DocumentsTable({ refreshSignal, presetVendorId }: DocumentsTable
   useEffect(() => {
     return () => {
       if (pollTimeoutRef.current) clearTimeout(pollTimeoutRef.current);
+      if (noticeTimeoutRef.current) clearTimeout(noticeTimeoutRef.current);
     };
   }, []);
 
@@ -161,10 +164,19 @@ export function DocumentsTable({ refreshSignal, presetVendorId }: DocumentsTable
     const current = documents.find((d) => d.id === documentId);
     if (!current) return;
 
-    await classifyDocument(documentId, {
+    const result = await classifyDocument(documentId, {
       vendorId: field === "vendorId" ? value : (current.vendor_id ?? undefined),
       expenseCategoryId: field === "expenseCategoryId" ? value : (current.expense_category_id ?? undefined),
     });
+    if (result.category_propagated_count > 0) {
+      const count = result.category_propagated_count;
+      const categoryName = categories.find((c) => c.id === result.expense_category_id)?.name ?? "la categoria";
+      setClassifyNotice(
+        `"${categoryName}" tambien se aplico a ${count} ${count === 1 ? "egreso" : "egresos"} sin categoria del mismo proveedor.`,
+      );
+      if (noticeTimeoutRef.current) clearTimeout(noticeTimeoutRef.current);
+      noticeTimeoutRef.current = setTimeout(() => setClassifyNotice(null), 6000);
+    }
     await loadAll();
   }
 
@@ -298,6 +310,11 @@ export function DocumentsTable({ refreshSignal, presetVendorId }: DocumentsTable
         </button>
       </div>
       {exportError && <p className="error-text">{exportError}</p>}
+      {classifyNotice && (
+        <p className="notice-text" role="status">
+          {classifyNotice}
+        </p>
+      )}
 
       <div className="quick-add-row">
         <div className="quick-add">

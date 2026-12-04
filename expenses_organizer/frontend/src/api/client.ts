@@ -1,7 +1,7 @@
 import type {
   DocumentBatchExtractResponse,
   DocumentExtractionRead,
-  DocumentListItem,
+  DocumentClassifyResponse,
   DocumentListResponse,
   DocumentUploadResponse,
   DuplicateReviewResponse,
@@ -157,8 +157,8 @@ export async function deleteDocument(documentId: string): Promise<void> {
 export async function classifyDocument(
   documentId: string,
   fields: { vendorId?: string; expenseCategoryId?: string },
-): Promise<DocumentListItem> {
-  return request<DocumentListItem>(`/documents/${documentId}/classify`, {
+): Promise<DocumentClassifyResponse> {
+  return request<DocumentClassifyResponse>(`/documents/${documentId}/classify`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
