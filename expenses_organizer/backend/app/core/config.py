@@ -20,6 +20,10 @@ class Settings(BaseSettings):
 
     cors_allow_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
+    # Swagger UI (/docs, /redoc, /openapi.json). Set API_DOCS_ENABLED=false in production
+    # so the API's full map isn't published to anyone who finds the backend URL.
+    api_docs_enabled: bool = True
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property

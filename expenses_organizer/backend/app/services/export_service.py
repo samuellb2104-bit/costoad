@@ -41,6 +41,17 @@ _DOCUMENT_COLUMNS = [
 ]
 
 
+def _set_text(cell, value):
+    """openpyxl turns any string starting with "=" into a live formula. File names,
+    vendor names (extracted from the uploaded document itself) and category names are
+    user-controlled, so a value like '=HYPERLINK("https://evil...")' would run when the
+    workbook is opened (CSV/formula injection). Force such values to plain text."""
+    cell.value = value
+    if isinstance(value, str) and cell.data_type == "f":
+        cell.data_type = "s"
+    return cell
+
+
 def _write_header(sheet, columns: list[tuple[str, int]], row: int = 1) -> None:
     for index, (title, width) in enumerate(columns, start=1):
         cell = sheet.cell(row=row, column=index, value=title)
@@ -55,8 +66,8 @@ def _write_totals_table(sheet, start_row: int, title: str, totals: dict[tuple[st
     _write_header(sheet, [("Nombre", 34), ("Moneda", 10), ("Documentos", 13), ("Total", 18)], row=start_row + 1)
     row = start_row + 2
     for (name, currency), bucket in sorted(totals.items(), key=lambda item: item[1]["total"], reverse=True):
-        sheet.cell(row=row, column=1, value=name)
-        sheet.cell(row=row, column=2, value=currency)
+        _set_text(sheet.cell(row=row, column=1), name)
+        _set_text(sheet.cell(row=row, column=2), currency)
         sheet.cell(row=row, column=3, value=bucket["count"])
         sheet.cell(row=row, column=4, value=round(bucket["total"], 2)).number_format = _MONEY_FORMAT
         row += 1
@@ -131,7 +142,7 @@ def build_documents_workbook(
             " | ".join(warnings_by_id.get(document.id, [])) or None,
         ]
         for column, value in enumerate(values, start=1):
-            cell = sheet.cell(row=row, column=column, value=value)
+            cell = _set_text(sheet.cell(row=row, column=column), value)
             if column in (1, 9) and value is not None:
                 cell.number_format = _DATE_FORMAT
             elif column in (5, 6) and value is not None:

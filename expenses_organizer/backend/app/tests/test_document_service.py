@@ -14,7 +14,7 @@ class FakeUploadFile:
     filename = "invoice.pdf"
     content_type = "application/pdf"
 
-    async def read(self) -> bytes:
+    async def read(self, size: int = -1) -> bytes:
         return b"%PDF-1.4 test"
 
 

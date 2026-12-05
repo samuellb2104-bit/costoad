@@ -43,6 +43,26 @@ ALLOWED_MIME_TYPES = {
 }
 
 
+# Real invoices/receipts are well under this; the cap keeps a single upload from
+# exhausting the memory of the small single-worker backend.
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+
+# The Content-Type header is chosen by the client, so the file's first bytes must also
+# match the claimed type (otherwise e.g. HTML could be stored and served as "image/png").
+_FILE_SIGNATURES = {
+    "application/pdf": (b"%PDF-",),
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/tiff": (b"II*\x00", b"MM\x00*"),
+}
+
+
+def _content_matches_type(content: bytes, mime_type: str) -> bool:
+    if mime_type == "image/webp":
+        return content[:4] == b"RIFF" and content[8:12] == b"WEBP"
+    return content.startswith(_FILE_SIGNATURES.get(mime_type, ()))
+
+
 def _source_format_from_mime(mime_type: str | None) -> str:
     if mime_type == "application/pdf":
         return "pdf"
@@ -62,7 +82,18 @@ async def create_uploaded_document(
             detail="Only PDF and image files are supported.",
         )
 
-    contents = await file.read()
+    # Read at most one byte past the cap, so an oversized file is never fully loaded.
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
+    if len(contents) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"El archivo supera el máximo de {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.",
+        )
+    if not _content_matches_type(contents, file.content_type):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="El contenido del archivo no corresponde a un PDF o una imagen válida.",
+        )
     original_filename = file.filename or "document"
     source_format = _source_format_from_mime(file.content_type)
 
@@ -164,6 +195,18 @@ def classify_document(
     document = db.get(Document, document_id)
     if document is None or document.company_id != company_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    # Anti-IDOR: the vendor and category ids come from the client, so they must also
+    # belong to the caller's company -- otherwise another tenant's vendor/category
+    # (and its name) could be attached to this company's documents and reports.
+    if vendor_id is not None:
+        vendor = db.get(Vendor, vendor_id)
+        if vendor is None or vendor.company_id != company_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vendor not found.")
+    if expense_category_id is not None:
+        category = db.get(ExpenseCategory, expense_category_id)
+        if category is None or category.company_id != company_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Category not found.")
 
     vendor_changed = vendor_id is not None and vendor_id != document.vendor_id
     category_changed = expense_category_id is not None and expense_category_id != document.expense_category_id
@@ -387,7 +430,8 @@ def _search_term_condition(term: str):
 
 
 def _apply_search(query, search: str | None):
-    terms = (search or "").split()[:_MAX_SEARCH_TERMS]
+    # Postgres rejects NUL characters in text parameters (it would be a 500), so drop them.
+    terms = (search or "").replace("\x00", "").split()[:_MAX_SEARCH_TERMS]
     if not terms:
         return query
     query = query.outerjoin(Vendor, Document.vendor_id == Vendor.id).outerjoin(
