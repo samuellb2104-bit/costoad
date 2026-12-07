@@ -169,6 +169,10 @@ Carpetas generadas que no se versionan: `.venv/` (entorno virtual de Python), `n
 - **Aislamiento por empresa:** `company_id`/`user_id` se derivan del token, nunca de parámetros del cliente. Las operaciones por ID (borrar, clasificar, ver archivo) comprueban que el recurso pertenezca a la empresa del usuario (anti-IDOR).
 - **RLS:** las tablas tienen Row Level Security activa, así que la API pública de Supabase no expone datos aunque alguien tenga la anon key.
 - **CORS:** el backend solo acepta peticiones del dominio del frontend configurado en `CORS_ALLOW_ORIGINS`.
+- **Límites de peticiones:** por IP para todo el tráfico (contra floods), por usuario en los endpoints costosos (extracción con IA, subida, lotes, Excel) y un tope diario de extracciones con Claude por empresa que acota el costo de Anthropic. Responden `429` con `Retry-After`; el frontend espera y reintenta las pausas cortas solo.
+- **Subidas:** máximo 15 MB y el contenido debe coincidir con el tipo declarado (firma de PDF/JPEG/PNG/WebP/TIFF), así que no se puede guardar HTML disfrazado de imagen.
+- **Exportación a Excel:** los textos del usuario (nombres de archivo, proveedores, categorías) se escriben como texto, nunca como fórmulas (sin inyección de fórmulas).
+- **Cabeceras HTTP:** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` y HSTS en todas las respuestas.
 
 ### Conceptos técnicos
 
@@ -232,6 +236,9 @@ python -m app.db.create_admin_user
 | `ANTHROPIC_API_KEY` | backend | API key de [console.anthropic.com](https://console.anthropic.com). **Secreta** |
 | `ANTHROPIC_MODEL` | backend | Modelo de extracción (por defecto `claude-haiku-4-5`) |
 | `CORS_ALLOW_ORIGINS` | backend | Orígenes permitidos, separados por coma; en producción debe incluir la URL de Vercel |
+| `API_DOCS_ENABLED` | backend | Muestra Swagger en `/docs`; en producción poner `false` |
+| `RATE_LIMIT_ENABLED`, `RATE_LIMIT_*_PER_MINUTE` | backend | Límites de peticiones por IP y por usuario (ver `.env.example`); `0` desactiva cada uno |
+| `DAILY_AI_EXTRACTIONS_PER_COMPANY` | backend | Tope diario de extracciones con Claude por empresa (por defecto 1500, ~6 USD) |
 | `OCR_LANGUAGES`, `TESSERACT_CMD`, `POPPLER_PATH`, `TESSDATA_PREFIX` | backend | Configuración del OCR opcional |
 | `VITE_API_BASE_URL` | frontend | URL del backend |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | frontend | Credenciales públicas de Supabase (se incrustan al compilar: redesplegar tras cambiarlas) |

@@ -24,6 +24,17 @@ class Settings(BaseSettings):
     # so the API's full map isn't published to anyone who finds the backend URL.
     api_docs_enabled: bool = True
 
+    # Rate limits (requests per minute). Per IP for every request, per user for the
+    # expensive endpoints, plus a daily cap on Claude extractions per company (the
+    # real cost guard: ~0.004 USD each with Haiku). 0 disables a given limit.
+    rate_limit_enabled: bool = True
+    rate_limit_ip_per_minute: int = 900
+    rate_limit_ai_extract_per_minute: int = 30
+    rate_limit_upload_per_minute: int = 240
+    rate_limit_batch_extract_per_minute: int = 10
+    rate_limit_export_per_minute: int = 10
+    daily_ai_extractions_per_company: int = 1500
+
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     @property

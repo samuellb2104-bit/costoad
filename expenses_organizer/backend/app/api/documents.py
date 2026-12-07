@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_auth_context
+from app.api.deps import ensure_ai_quota, get_auth_context, rate_limit
 from app.db.session import SessionLocal, get_db
 from app.schemas.document import (
     DocumentBatchExtractRequest,
@@ -132,7 +132,7 @@ def export_documents(
     amount_alert: bool = Query(False),
     search: str | None = Query(None, max_length=200),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(rate_limit("export", "rate_limit_export_per_minute")),
 ):
     """Downloads every document matching the same filters as GET /documents (no
     pagination) as an .xlsx: an "Egresos" sheet with one row per document and a
@@ -161,7 +161,7 @@ async def upload_document(
     file: UploadFile = File(...),
     document_type: str | None = Form(None),
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(rate_limit("upload", "rate_limit_upload_per_minute")),
 ):
     return await create_uploaded_document(
         db=db,
@@ -176,13 +176,14 @@ async def upload_document(
 def batch_extract_documents(
     payload: DocumentBatchExtractRequest,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(rate_limit("batch_extract", "rate_limit_batch_extract_per_minute")),
 ):
     """Submits many documents (typically a large upload batch) as a single Anthropic
     Message Batch instead of one blocking Claude call per document -- intended for
     large uploads where processing them one request at a time would be too slow /
     too heavy for this backend. Results land asynchronously; GET /documents polls
     outstanding batches and ingests results as they complete."""
+    ensure_ai_quota(db, auth, requested=len(set(payload.document_ids)))
     batch_id, submitted_ids, skipped_ids = submit_batch_ai_extraction(
         db=db, document_ids=payload.document_ids, company_id=auth.company_id
     )
@@ -197,11 +198,12 @@ def batch_extract_documents(
 def process_document_ocr(
     document_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(rate_limit("ai_extract", "rate_limit_ai_extract_per_minute")),
 ):
     """Runs OCR, then always runs the Claude structured extraction pass on the same
     document (regardless of OCR confidence) so vendor/amount/date fields are always
     populated."""
+    ensure_ai_quota(db, auth)
     return run_ocr_extraction(db=db, document_id=document_id, company_id=auth.company_id)
 
 
@@ -209,10 +211,11 @@ def process_document_ocr(
 def process_document_ai_extraction(
     document_id: UUID,
     db: Session = Depends(get_db),
-    auth: AuthContext = Depends(get_auth_context),
+    auth: AuthContext = Depends(rate_limit("ai_extract", "rate_limit_ai_extract_per_minute")),
 ):
     """Forces a Claude extraction pass regardless of OCR confidence. Useful for testing
     or for documents where OCR is known to be unreliable (e.g. handwritten receipts)."""
+    ensure_ai_quota(db, auth)
     return run_ai_extraction(db=db, document_id=document_id, company_id=auth.company_id)
 
 

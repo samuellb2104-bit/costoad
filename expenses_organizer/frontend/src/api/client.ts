@@ -28,9 +28,26 @@ async function authHeaders(): Promise<HeadersInit> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+// A short rate-limit pause (e.g. while uploading a big folder) is waited out and the
+// request retried, instead of marking files as failed. Long waits (like the daily AI
+// quota, Retry-After of an hour) are surfaced to the user right away.
+const MAX_RATE_LIMIT_RETRIES = 3;
+const MAX_RATE_LIMIT_WAIT_SECONDS = 30;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = { ...(await authHeaders()), ...(init?.headers ?? {}) };
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  let response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+
+  for (let attempt = 0; response.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES; attempt++) {
+    const waitSeconds = Number(response.headers.get("Retry-After") ?? "5");
+    if (!Number.isFinite(waitSeconds) || waitSeconds > MAX_RATE_LIMIT_WAIT_SECONDS) break;
+    await sleep(waitSeconds * 1000);
+    response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  }
 
   if (!response.ok) {
     let detail = response.statusText;
