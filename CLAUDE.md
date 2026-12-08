@@ -35,7 +35,8 @@ python -m pytest                   # suite del backend
 alembic revision --autogenerate -m "descripcion"
 alembic upgrade head
 python -m app.db.seed              # datos semilla
-python -m app.db.create_admin_user # crea cuentas (interactivo, usa getpass)
+python -m app.db.invite_user       # invita por correo al admin de una empresa (crea su contraseña él mismo)
+python -m app.db.create_admin_user # crea cuentas con contraseña fijada (interactivo, usa getpass)
 
 # Frontend (desde expenses_organizer/frontend)
 npm install
@@ -69,7 +70,7 @@ Estado: backend, frontend, auth, lotes, filtros, vista de proveedores y previsua
 - [ ] Confirmar que los archivos subidos persisten en Supabase Storage (no en disco efímero de Render).
 
 ### 2. Onboarding de la empresa piloto
-- [ ] Crear el `Company` y `CompanyMember` de la empresa piloto y sus cuentas con `python -m app.db.create_admin_user`.
+- [ ] Invitar al administrador de la empresa piloto con `python -m app.db.invite_user` (invitaciones por correo + pestaña Usuarios + recuperar contraseña, hechos el 2026-12-07). Requiere SMTP propio en Supabase, `FRONTEND_URL` en Render y URL de Vercel en Redirect URLs.
 - [ ] Verificar aislamiento entre tenants con datos reales de dos empresas.
 - [ ] Definir el procedimiento de soporte/feedback con la empresa y cómo se cubre el costo de la API de Anthropic durante el piloto (~$0.003-0.004 USD por documento con Haiku).
 

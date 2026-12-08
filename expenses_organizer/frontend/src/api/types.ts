@@ -123,3 +123,25 @@ export interface ExpenseSummaryResponse {
   grand_total: number;
   document_count: number;
 }
+
+export interface MeRead {
+  user_id: string;
+  email: string;
+  full_name: string;
+  member_role: string;
+  company_name: string;
+  can_manage_team: boolean;
+}
+
+export type MemberRole = "member" | "owner";
+
+export interface TeamMemberRead {
+  user_id: string;
+  email: string;
+  full_name: string;
+  member_role: string;
+  status: "active" | "pending" | "unknown";
+  invited_at: string | null;
+  last_sign_in_at: string | null;
+  is_current_user: boolean;
+}

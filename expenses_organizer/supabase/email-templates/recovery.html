@@ -1,0 +1,16 @@
+<!-- Supabase > Authentication > Emails > "Reset password"
+     Asunto: Recupera tu contraseña de CostOad -->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #061c40;">
+  <h2 style="margin-bottom: 4px;">Recupera tu contraseña</h2>
+  <p>Recibimos una solicitud para cambiar la contraseña de tu cuenta de CostOad ({{ .Email }}).</p>
+  <p style="margin: 24px 0;">
+    <a href="{{ .ConfirmationURL }}"
+       style="background: #1463ff; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+      Crear nueva contraseña
+    </a>
+  </p>
+  <p style="font-size: 13px; color: #5b6b82;">
+    El enlace vence en 1 hora y solo se puede usar una vez. Si no pediste este cambio, ignora este correo:
+    tu contraseña actual sigue funcionando.
+  </p>
+</div>

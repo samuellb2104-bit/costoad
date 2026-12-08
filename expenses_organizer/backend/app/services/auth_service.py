@@ -12,6 +12,9 @@ from app.models.company_member import CompanyMember
 from app.models.user import User
 
 
+MANAGER_ROLES = {"owner", "admin"}
+
+
 class AuthError(RuntimeError):
     pass
 
@@ -21,6 +24,12 @@ class AuthContext:
     user_id: uuid.UUID
     company_id: uuid.UUID
     email: str
+    # "owner"/"admin" can manage the company's team (invite and remove users).
+    member_role: str = "member"
+
+    @property
+    def can_manage_team(self) -> bool:
+        return self.member_role in MANAGER_ROLES
 
 
 def _fetch_supabase_user(access_token: str) -> dict:
@@ -65,4 +74,9 @@ def resolve_auth_context(db: Session, access_token: str) -> AuthContext:
     if membership is None:
         raise AuthError("This user is not a member of any company.")
 
-    return AuthContext(user_id=user.id, company_id=membership.company_id, email=email or user.email)
+    return AuthContext(
+        user_id=user.id,
+        company_id=membership.company_id,
+        email=email or user.email,
+        member_role=membership.member_role,
+    )

@@ -6,15 +6,20 @@ import { BrandLogo, Loader, Splash } from "./components/Brand";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { resetSplash } from "./lib/splash";
 import { Login } from "./components/Login";
+import { SetPassword } from "./components/SetPassword";
+import { TeamView } from "./components/TeamView";
+import { getMe } from "./api/client";
+import type { MeRead } from "./api/types";
 import { Reports } from "./components/Reports";
 import { UploadDocument } from "./components/UploadDocument";
 import { VendorsView } from "./components/VendorsView";
-import { supabase } from "./lib/supabaseClient";
+import { initialAuthLinkIntent, supabase } from "./lib/supabaseClient";
 import "./App.css";
 
 const LOGIN_EXIT_MS = 320;
 
-type View = "documents" | "vendors" | "duplicates" | "reports";
+type View = "documents" | "vendors" | "duplicates" | "reports" | "team";
+type PasswordMode = "invite" | "recovery" | null;
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -25,6 +30,15 @@ function App() {
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [view, setView] = useState<View>("documents");
   const [selectedVendorId, setSelectedVendorId] = useState<string | undefined>(undefined);
+  // Opened an invitation / recovery email: the link signed them in, but they still
+  // have to choose their password before using the app.
+  const [passwordMode, setPasswordMode] = useState<PasswordMode>(
+    initialAuthLinkIntent.kind === "invite" || initialAuthLinkIntent.kind === "recovery"
+      ? initialAuthLinkIntent.kind
+      : null,
+  );
+  const linkError = initialAuthLinkIntent.kind === "error" ? initialAuthLinkIntent.message : null;
+  const [me, setMe] = useState<MeRead | null>(null);
 
   useEffect(() => {
     function applySession(next: Session | null) {
@@ -40,6 +54,9 @@ function App() {
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setPasswordMode("recovery");
+      }
       // A fresh sign-in from the login form: let the card fade out before the splash
       // takes over, instead of cutting straight to it.
       if (event === "SIGNED_IN" && newSession && !sessionRef.current) {
@@ -54,6 +71,9 @@ function App() {
       window.clearTimeout(exitTimer);
       setLoginLeaving(false);
       if (!newSession) {
+        setMe(null);
+        setPasswordMode(null);
+        setView("documents");
         // Reset only once the session is really gone: doing it on the button click
         // re-mounts the splash over the still-visible dashboard, which marks it as
         // seen again and makes the next login skip the animation.
@@ -69,6 +89,22 @@ function App() {
     };
   }, []);
 
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId || passwordMode) return;
+    let cancelled = false;
+    getMe()
+      .then((data) => {
+        if (!cancelled) setMe(data);
+      })
+      .catch(() => {
+        // Not fatal: the app works without it; only the "Usuarios" tab stays hidden.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, passwordMode]);
+
   if (!sessionLoaded) {
     return (
       <div className="login-screen">
@@ -78,7 +114,20 @@ function App() {
   }
 
   if (!session) {
-    return <Login leaving={loginLeaving} />;
+    return <Login leaving={loginLeaving} linkError={linkError} />;
+  }
+
+  if (passwordMode) {
+    return (
+      <SetPassword
+        mode={passwordMode}
+        email={session.user.email}
+        onDone={() => {
+          window.history.replaceState(null, "", window.location.pathname);
+          setPasswordMode(null);
+        }}
+      />
+    );
   }
 
   return (
@@ -91,6 +140,11 @@ function App() {
             <span className="visually-hidden">Organizador de Egresos</span>
           </h1>
           <div className="header-actions">
+            {me && (
+              <span className="header-user" title={me.email}>
+                {me.full_name} · {me.company_name}
+              </span>
+            )}
             <ThemeToggle />
             <button
               className="logout-button"
@@ -116,6 +170,11 @@ function App() {
         <button className={view === "reports" ? "active" : ""} onClick={() => setView("reports")}>
           Reportes
         </button>
+        {me?.can_manage_team && (
+          <button className={view === "team" ? "active" : ""} onClick={() => setView("team")}>
+            Usuarios
+          </button>
+        )}
       </nav>
 
       <div key={view} className="view">
@@ -155,6 +214,13 @@ function App() {
       {view === "reports" && (
         <section>
           <Reports refreshSignal={refreshSignal} />
+        </section>
+      )}
+
+      {view === "team" && me?.can_manage_team && (
+        <section>
+          <h2>Usuarios de {me.company_name}</h2>
+          <TeamView />
         </section>
       )}
       </div>

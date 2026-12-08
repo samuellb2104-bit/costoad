@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     # so the API's full map isn't published to anyone who finds the backend URL.
     api_docs_enabled: bool = True
 
+    # Where invitation and password-recovery emails send people back to (the Vercel
+    # URL in production). Must also be listed in Supabase Auth > URL Configuration.
+    frontend_url: str = "http://localhost:5173"
+
     # Rate limits (requests per minute). Per IP for every request, per user for the
     # expensive endpoints, plus a daily cap on Claude extractions per company (the
     # real cost guard: ~0.004 USD each with Haiku). 0 disables a given limit.
@@ -33,6 +37,7 @@ class Settings(BaseSettings):
     rate_limit_upload_per_minute: int = 240
     rate_limit_batch_extract_per_minute: int = 10
     rate_limit_export_per_minute: int = 10
+    rate_limit_invite_per_minute: int = 5
     daily_ai_extractions_per_company: int = 1500
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")

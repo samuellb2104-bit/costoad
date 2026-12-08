@@ -36,6 +36,7 @@ Render + Vercel.
 - **Reportes**: totales por categoría y por proveedor, con gráficas.
 - **Revisión de duplicados**: pestaña que, al pulsar "Revisar duplicados", agrupa los documentos que parecen el mismo egreso (por ejemplo, una factura y su comprobante de pago) y muestra cuánto se estaría contando de más. Permite previsualizar, eliminar o marcar el grupo como "No es duplicado".
 - **Login** con Supabase Auth (sin registro público) y aislamiento de datos por empresa.
+- **Invitaciones por correo:** cada usuario crea su propia contraseña desde el enlace; el administrador de la empresa gestiona su equipo en la pestaña **Usuarios**, y cualquiera puede recuperar su contraseña con "¿Olvidaste tu contraseña?".
 
 ## Arquitectura
 
@@ -142,7 +143,8 @@ En detalle:
     │       ├── core/config.py    Configuración leída del .env (pydantic-settings)
     │       ├── db/
     │       │   ├── session.py            Engine, pool de conexiones y sesión de SQLAlchemy
-    │       │   ├── create_admin_user.py  Alta de empresa + usuario (Supabase Auth + tablas propias)
+    │       │   ├── invite_user.py        Invita por correo al administrador de una empresa (recomendado)
+    │       │   ├── create_admin_user.py  Alta de empresa + usuario con contraseña fijada en consola
     │       │   ├── seed.py               Datos semilla (empresa y categorías por defecto)
     │       │   └── reprocess_amounts.py, backfill_document_dates.py  Scripts de mantenimiento
     │       └── tests/            Pruebas pytest (unitarias e integración)
@@ -216,12 +218,27 @@ npm run dev
 
 ### Crear usuarios
 
-No hay registro público. Las cuentas y empresas se crean con un script interactivo (la contraseña se pide con `getpass`):
+No hay registro público: a cada persona se le **invita por correo** y ella misma crea su contraseña. Nadie elige ni comparte contraseñas.
 
-```powershell
-cd expenses_organizer/backend
-python -m app.db.create_admin_user
-```
+1. **Empresa nueva:** el operador de la plataforma invita a su administrador:
+
+   ```powershell
+   cd expenses_organizer/backend
+   python -m app.db.invite_user   # correo, nombre, empresa (se crea si no existe) y rol
+   ```
+
+2. El cliente recibe el correo, abre el enlace, crea su contraseña y entra directo a CostOad.
+3. **Su equipo:** el administrador (rol `owner`) invita, reenvía invitaciones o quita el acceso desde la pestaña **Usuarios**. Quitar a alguien elimina su acceso, pero sus documentos se quedan en la empresa.
+4. **Contraseña olvidada:** "¿Olvidaste tu contraseña?" en el login envía un enlace para crear una nueva.
+
+Configuración necesaria en Supabase (una sola vez):
+
+- **Authentication > URL Configuration:** *Site URL* = URL de Vercel y agregarla también en *Redirect URLs*. En Render, `FRONTEND_URL` debe ser esa misma URL.
+- **Authentication > Emails > SMTP Settings:** configurar un SMTP propio (p. ej. Resend). El correo por defecto de Supabase solo entrega a los miembros del equipo del proyecto y tiene un límite muy bajo por hora, así que **no llega a clientes reales**.
+- **Authentication > Emails > Templates:** pegar las plantillas en español de `expenses_organizer/supabase/email-templates/` (*Invite user* y *Reset password*).
+- **Authentication > Sign In / Providers:** desactivar *Allow new users to sign up*.
+
+`python -m app.db.create_admin_user` sigue disponible para crear una cuenta con contraseña fijada en consola (útil en desarrollo).
 
 `python -m app.db.seed` crea datos semilla (empresa y categorías por defecto).
 
@@ -236,6 +253,7 @@ python -m app.db.create_admin_user
 | `ANTHROPIC_API_KEY` | backend | API key de [console.anthropic.com](https://console.anthropic.com). **Secreta** |
 | `ANTHROPIC_MODEL` | backend | Modelo de extracción (por defecto `claude-haiku-4-5`) |
 | `CORS_ALLOW_ORIGINS` | backend | Orígenes permitidos, separados por coma; en producción debe incluir la URL de Vercel |
+| `FRONTEND_URL` | backend | URL del frontend a la que llevan los correos de invitación y recuperación (en producción, la de Vercel) |
 | `API_DOCS_ENABLED` | backend | Muestra Swagger en `/docs`; en producción poner `false` |
 | `RATE_LIMIT_ENABLED`, `RATE_LIMIT_*_PER_MINUTE` | backend | Límites de peticiones por IP y por usuario (ver `.env.example`); `0` desactiva cada uno |
 | `DAILY_AI_EXTRACTIONS_PER_COMPANY` | backend | Tope diario de extracciones con Claude por empresa (por defecto 1500, ~6 USD) |
@@ -266,6 +284,11 @@ Todos los endpoints, salvo `/health*`, requieren `Authorization: Bearer <access_
 | `GET /reports/expense-summary` | Resumen de gastos (ver abajo) |
 | `GET /reports/probable-duplicates` | Grupos de documentos probablemente duplicados (ver abajo). Filtro: `date_window_days` (0-30, por defecto 5) |
 | `POST /reports/probable-duplicates/dismiss` | Marca un grupo (`document_ids`) como "no es duplicado" para que no vuelva a aparecer |
+| `GET /team/me` | Usuario actual, su empresa, su rol y si puede gestionar usuarios |
+| `GET /team/members` | Usuarios de la empresa con su estado (activo / invitación pendiente). Solo administradores |
+| `POST /team/invitations` | Invita por correo (`email`, `full_name`, `member_role`: `member`/`owner`). Solo administradores |
+| `POST /team/members/{id}/resend-invitation` | Reenvía una invitación pendiente. Solo administradores |
+| `DELETE /team/members/{id}` | Quita el acceso a un usuario (sus documentos se quedan). Solo administradores |
 
 ### Reportes
 

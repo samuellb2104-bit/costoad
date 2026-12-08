@@ -6,6 +6,7 @@ from app.api.documents import router as documents_router
 from app.api.expense_categories import router as expense_categories_router
 from app.api.health import router as health_router
 from app.api.reports import router as reports_router
+from app.api.team import router as team_router
 from app.api.vendors import router as vendors_router
 from app.core.config import settings
 from app.services.rate_limit_service import limiter, retry_after_header
@@ -78,3 +79,4 @@ app.include_router(documents_router)
 app.include_router(vendors_router)
 app.include_router(expense_categories_router)
 app.include_router(reports_router)
+app.include_router(team_router)

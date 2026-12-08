@@ -1,0 +1,21 @@
+<!-- Supabase > Authentication > Emails > "Invite user"
+     Asunto: Te invitaron a CostOad -->
+<div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; color: #061c40;">
+  <h2 style="margin-bottom: 4px;">Bienvenido a CostOad</h2>
+  <p>Hola{{ if .Data.full_name }} {{ .Data.full_name }}{{ end }},</p>
+  <p>
+    Te invitaron a CostOad, la plataforma donde tu empresa organiza sus facturas y recibos con
+    inteligencia artificial.
+  </p>
+  <p>Para entrar, crea tu contraseña con este botón:</p>
+  <p style="margin: 24px 0;">
+    <a href="{{ .ConfirmationURL }}"
+       style="background: #1463ff; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: bold;">
+      Crear mi contraseña
+    </a>
+  </p>
+  <p style="font-size: 13px; color: #5b6b82;">
+    El enlace es personal y vence en 24 horas. Si venció, pide a quien te invitó que te reenvíe la invitación.
+    Si no esperabas este correo, puedes ignorarlo.
+  </p>
+</div>

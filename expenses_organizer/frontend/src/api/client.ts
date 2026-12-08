@@ -7,6 +7,9 @@ import type {
   DuplicateReviewResponse,
   ExpenseCategoryRead,
   ExpenseSummaryResponse,
+  MeRead,
+  MemberRole,
+  TeamMemberRead,
   VendorRead,
 } from "./types";
 import { supabase } from "../lib/supabaseClient";
@@ -231,4 +234,28 @@ export async function getExpenseSummary(filters: {
     expense_category_id: filters.expenseCategoryId,
   });
   return request<ExpenseSummaryResponse>(`/reports/expense-summary${query}`);
+}
+
+export async function getMe(): Promise<MeRead> {
+  return request<MeRead>("/team/me");
+}
+
+export async function listTeamMembers(): Promise<TeamMemberRead[]> {
+  return request<TeamMemberRead[]>("/team/members");
+}
+
+export async function inviteTeamMember(email: string, fullName: string, memberRole: MemberRole): Promise<TeamMemberRead> {
+  return request<TeamMemberRead>("/team/invitations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, full_name: fullName, member_role: memberRole }),
+  });
+}
+
+export async function resendInvitation(userId: string): Promise<TeamMemberRead> {
+  return request<TeamMemberRead>(`/team/members/${userId}/resend-invitation`, { method: "POST" });
+}
+
+export async function removeTeamMember(userId: string): Promise<void> {
+  return request<void>(`/team/members/${userId}`, { method: "DELETE" });
 }
